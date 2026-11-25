@@ -16,7 +16,7 @@ them with the policy field it reads from.
 | --- | --- | --- |
 | `metrics` | `prediction_target` | Direct |
 | `resolution` | `data_frequency` | Seconds to a duration string |
-| `forecast_duration` | `horizon` | `forecast_duration / resolution` steps |
+| *reconfiguration* `period_evaluation` | `horizon` | `period_evaluation / resolution` steps |
 | `lookback_duration` | `window` | `lookback_duration / resolution` steps |
 | `history_duration` | `parquet_train_size` | `history_duration / resolution` rows |
 | `retrain_interval` | `retrain_frequency` | Lowered to a supported cadence |
@@ -28,3 +28,9 @@ them with the policy field it reads from.
 A SAT states periods in seconds. `get_forecast()` does the arithmetic and
 returns the settings above, flooring step and row counts to a minimum of one.
 The last two are read from the monitoring declarations of the policy's targets.
+
+The horizon is not part of the Forecast policy. Predictions are needed until
+the reconfiguration rule they inform is next evaluated, so it is the
+`period_evaluation` of the Reconfiguration policy targeting the same
+microservices. Where the targets fall under several, the longest period is
+used.

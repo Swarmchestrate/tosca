@@ -293,10 +293,14 @@ threshold is reached. Each metric you name is declared in the `metrics`
 capability of one of the microservices the policy targets.
 
 Periods are given in seconds. `resolution` sets how finely values are averaged
-before being predicted, and `forecast_duration` how far ahead predictions are
-needed. The optional periods cover how much recent history each prediction
-considers, how much data is kept for training, and how often the model is
-retrained.
+before being predicted. The optional periods cover how much recent history each
+prediction considers, how much data is kept for training, and how often the
+model is retrained.
+
+Predictions are needed until the reconfiguration rule they inform is next
+solved, so they reach as far ahead as the `period_evaluation` of the
+Reconfiguration policy targeting the same microservices. That policy must set
+it.
 
 All the metrics in one policy are predicted by a single model, so metrics that
 need different periods belong in separate policies.
@@ -310,24 +314,21 @@ need different periods belong in separate policies.
       properties:
         metrics: # (3)!
         - node_load
-        - node_temp
         resolution: 30 # (4)!
-        forecast_duration: 2880 # (5)!
-        lookback_duration: 8640 # (6)!
+        lookback_duration: 8640 # (5)!
         retrain_interval: 1800
-        coverage: 0.95 # (7)!
-      targets: # (8)!
-      - audio_class
+        coverage: 0.95 # (6)!
+      targets: # (7)!
+      - stressng
 ```
 
 1. Continuation of the `policies` key above (not a new key).
 2. Name each policy. The name identifies it in logs and in the Sardou library.
-3. The metrics to predict. These are the composite metrics the reconfiguration rule above consumes.
+3. The metrics to predict. `node_load` is the composite metric the reconfiguration rule above consumes.
 4. Values are averaged into 30 second intervals, matching how often they are collected.
-5. Predictions are needed 48 minutes ahead.
-6. Each prediction considers the last 144 minutes.
-7. 95% of actual values should fall inside the predicted interval. Higher values widen it.
-8. The microservices this policy forecasts for.
+5. Each prediction considers the last 144 minutes.
+6. 95% of actual values should fall inside the predicted interval. Higher values widen it.
+7. The microservices this policy forecasts for. `stressng_reconfiguration` above evaluates its rule every 300 seconds, so predictions reach 5 minutes ahead.
 
 [Forecast parameters](forecasting.md) records how these periods reach the
 forecasting library.
