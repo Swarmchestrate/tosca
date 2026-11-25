@@ -119,13 +119,36 @@ def _raw_forecast(sat):
     return _get_policies(sat, "Forecast")
 
 
+def _forecast_period(sat, name, targets):
+    """Return how far ahead, in seconds, a Forecast policy predicts.
+
+    Predictions are only needed until the reconfiguration rule they inform is
+    next evaluated, so this is the period_evaluation of the Reconfiguration
+    policies targeting the same microservices. Where there are several, the
+    longest is used, so the predictions reach every rule's next evaluation.
+    """
+    periods = [
+        policy["period_evaluation"]
+        for policy in get_reconfiguration(sat).values()
+        if "period_evaluation" in policy
+        and set(policy.get("targets", [])) & set(targets)
+    ]
+    if not periods:
+        raise ValueError(
+            f"Forecast policy '{name}' takes its horizon from period_evaluation, "
+            f"but no Reconfiguration policy targeting {sorted(targets)} sets one"
+        )
+    return max(periods)
+
+
 def get_forecast(sat):
     """Return the forecasting requirements as AI library settings.
 
     The periods a policy declares are converted to the step counts, row counts
     and duration strings the library configures itself with, so a caller
     applies the result without further arithmetic. The metrics available as
-    model input come from the monitoring declarations of the policy's targets.
+    model input come from the monitoring declarations of the policy's targets,
+    and the horizon from the period_evaluation of their Reconfiguration policy.
 
     Step and row counts are floored and never fall below one. The retraining
     cadence is lowered to the longest interval the library's scheduler accepts.
@@ -154,7 +177,7 @@ def get_forecast(sat):
             "poll_interval_seconds": float(
                 min([resolution, *available.values()]) if available else resolution
             ),
-            "horizon": _steps(policy["forecast_duration"], resolution),
+            "horizon": _steps(_forecast_period(sat, name, targets), resolution),
         }
 
         if "lookback_duration" in policy:

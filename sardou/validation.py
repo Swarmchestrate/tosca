@@ -140,16 +140,28 @@ def post_validate(tosca_dict, kind=None) -> bool:
 
 
 def validate_forecast(tosca_dict) -> bool:
-    """Validate that forecast metrics are declared by the targeted nodes.
+    """Validate that a Forecast policy can be configured from the template.
 
     A metric can only be predicted where it is collected, so every metric a
     Forecast policy names appears in the monitoring declarations of at least
-    one microservice the policy targets.
+    one microservice the policy targets. Predictions reach as far ahead as the
+    next evaluation of the reconfiguration rule they inform, so a Reconfiguration
+    policy targeting the same microservices sets period_evaluation.
     """
     template = tosca_dict.get("service_template", {})
     node_templates = template.get("node_templates", {})
+    policies = template.get("policies", [])
 
-    for policy in template.get("policies", []):
+    # The microservices of each Reconfiguration policy that sets the period.
+    evaluated = [
+        set(data.get("targets", []) or [])
+        for policy in policies
+        for data in policy.values()
+        if str(data.get("type", "")).endswith(RECONFIGURATION_SUFFIX)
+        and (data.get("properties", {}) or {}).get("period_evaluation") is not None
+    ]
+
+    for policy in policies:
         for name, data in policy.items():
             if not str(data.get("type", "")).endswith(FORECAST_SUFFIX):
                 continue
@@ -172,6 +184,13 @@ def validate_forecast(tosca_dict) -> bool:
                 raise ValueError(
                     f"Forecast policy '{name}' names metrics that its targets "
                     f"{sorted(targets)} do not declare: {missing}"
+                )
+
+            if not any(set(targets) & reconfigured for reconfigured in evaluated):
+                raise ValueError(
+                    f"Forecast policy '{name}' takes its horizon from "
+                    f"period_evaluation, but no Reconfiguration policy targeting "
+                    f"{sorted(targets)} sets one"
                 )
 
     return True

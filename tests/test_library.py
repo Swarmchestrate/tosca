@@ -314,7 +314,21 @@ class TestValidateForecast:
 
         return validate_forecast
 
-    def _tosca(self, wanted, declared=("node_load",), targets=("audio_class",)):
+    def _tosca(
+        self,
+        wanted,
+        declared=("node_load",),
+        targets=("audio_class",),
+        period_evaluation=300,
+        reconfigured=("audio_class",),
+    ):
+        reconfiguration = {
+            "type": "swch:Reconfiguration",
+            "properties": {"rule": "solve satisfy;"},
+            "targets": list(reconfigured),
+        }
+        if period_evaluation is not None:
+            reconfiguration["properties"]["period_evaluation"] = period_evaluation
         return {
             "service_template": {
                 "node_templates": {
@@ -335,7 +349,8 @@ class TestValidateForecast:
                             "properties": {"metrics": list(wanted)},
                             "targets": list(targets),
                         }
-                    }
+                    },
+                    {"load_reconfiguration": reconfiguration},
                 ],
             }
         }
@@ -364,6 +379,14 @@ class TestValidateForecast:
             "swch:Reconfiguration"
         )
         assert validate(tosca) is True
+
+    def test_missing_evaluation_period_raises(self, validate):
+        with pytest.raises(ValueError, match="no Reconfiguration policy targeting"):
+            validate(self._tosca(["node_load"], period_evaluation=None))
+
+    def test_evaluation_period_of_other_targets_does_not_count(self, validate):
+        with pytest.raises(ValueError, match="no Reconfiguration policy targeting"):
+            validate(self._tosca(["node_load"], reconfigured=("sensor",)))
 
 
 # ---------------------------------------------------------------------------
@@ -672,36 +695,69 @@ class TestGetForecast:
             },
         }
 
-    def _make_sat(self, properties, targets=("audio_class",), nodes=None):
-        from sardou.sardou import DotDict
-
+    @staticmethod
+    def _wrap(properties):
         wrapped = {}
         for key, value in properties.items():
             if isinstance(value, list):
                 wrapped[key] = {"$list": [{"$primitive": item} for item in value]}
             else:
                 wrapped[key] = {"$primitive": value}
+        return wrapped
+
+    def _make_sat(
+        self, properties, targets=("audio_class",), nodes=None, reconfigurations=None
+    ):
+        """A SAT with one Forecast policy and the Reconfiguration policies given.
+
+        *reconfigurations* maps a policy name to its period_evaluation, or None
+        to leave it unset, and its targets. By default one policy evaluates the
+        forecast's targets every 2880 seconds.
+        """
+        from sardou.sardou import DotDict
+
+        if reconfigurations is None:
+            reconfigurations = {"load_reconfiguration": (2880, list(targets))}
+
+        typed = {
+            "load_forecast": {
+                "types": {"eu.swarmchestrate:0.1::Forecast": {}},
+                "properties": self._wrap(properties),
+            }
+        }
+        raw = [{"load_forecast": {"targets": list(targets)}}]
+        for name, (period, reconfigured) in reconfigurations.items():
+            periods = {} if period is None else {"period_evaluation": period}
+            typed[name] = {
+                "types": {"eu.swarmchestrate:0.1::Reconfiguration": {}},
+                "properties": self._wrap({"rule": "solve satisfy;", **periods}),
+            }
+            raw.append({name: {"targets": list(reconfigured)}})
 
         sat = object.__new__(DotDict)
-        sat.__dict__["policies"] = DotDict(
-            load_forecast={
-                "types": {"eu.swarmchestrate:0.1::Forecast": {}},
-                "properties": wrapped,
-            }
-        )
+        sat.__dict__["policies"] = DotDict(**typed)
         sat.__dict__["raw"] = DotDict(
             service_template={
-                "policies": [{"load_forecast": {"targets": list(targets)}}],
+                "policies": raw,
                 "node_templates": self._nodes() if nodes is None else nodes,
             }
         )
         return sat
 
-    def _result(self, get_forecast, targets=("audio_class",), **properties):
+    def _result(
+        self,
+        get_forecast,
+        targets=("audio_class",),
+        period_evaluation=2880,
+        reconfigurations=None,
+        **properties,
+    ):
         properties.setdefault("metrics", ["node_load", "node_temp"])
         properties.setdefault("resolution", 30)
-        properties.setdefault("forecast_duration", 2880)
-        return get_forecast(self._make_sat(properties, targets))["load_forecast"]
+        if reconfigurations is None:
+            reconfigurations = {"load_reconfiguration": (period_evaluation, targets)}
+        sat = self._make_sat(properties, targets, reconfigurations=reconfigurations)
+        return get_forecast(sat)["load_forecast"]
 
     def test_no_policies_returns_empty(self, get_forecast):
         from sardou.sardou import DotDict
@@ -755,14 +811,40 @@ class TestGetForecast:
         )
 
     def test_steps_are_floored_and_never_zero(self, get_forecast):
-        assert self._result(get_forecast, forecast_duration=40)["horizon"] == 1
+        assert self._result(get_forecast, period_evaluation=40)["horizon"] == 1
+
+    def test_horizon_is_the_evaluation_period(self, get_forecast):
+        assert self._result(get_forecast, period_evaluation=600)["horizon"] == 20
+
+    def test_longest_evaluation_period_of_the_targets_used(self, get_forecast):
+        result = self._result(
+            get_forecast,
+            targets=("audio_class", "sensor"),
+            reconfigurations={
+                "audio_reconfiguration": (300, ["audio_class"]),
+                "sensor_reconfiguration": (900, ["sensor"]),
+                "other_reconfiguration": (3600, ["elsewhere"]),
+            },
+        )
+        assert result["horizon"] == 30
+
+    def test_no_evaluation_period_raises(self, get_forecast):
+        with pytest.raises(ValueError, match="no Reconfiguration policy targeting"):
+            self._result(get_forecast, period_evaluation=None)
+
+    def test_no_reconfiguration_of_the_targets_raises(self, get_forecast):
+        with pytest.raises(ValueError, match="no Reconfiguration policy targeting"):
+            self._result(
+                get_forecast,
+                reconfigurations={"other_reconfiguration": (300, ["sensor"])},
+            )
 
     def test_undeclared_metric_raises(self, get_forecast):
         with pytest.raises(ValueError, match=r"do not declare: \['node_load'\]"):
             self._result(get_forecast, targets=("sensor",), metrics=["node_load"])
 
     def test_other_policy_types_ignored(self, get_forecast):
-        sat = self._make_sat({"resolution": 30, "forecast_duration": 2880})
+        sat = self._make_sat({"resolution": 30})
         sat.policies.load_forecast["types"] = {
             "eu.swarmchestrate:0.1::Reconfiguration": {}
         }
