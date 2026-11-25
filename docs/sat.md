@@ -295,7 +295,9 @@ capability of one of the microservices the policy targets.
 Periods are given in seconds. `resolution` sets how finely values are averaged
 before being predicted. The optional periods cover how much recent history each
 prediction considers, how much data is kept for training, and how often the
-model is retrained.
+model is retrained. Three further optional settings, `lr`, `epochs` and
+`patience`, tune how the model is trained; most applications can leave them to
+the platform.
 
 Predictions are needed until the reconfiguration rule they inform is next
 solved, so they reach as far ahead as the `period_evaluation` of the

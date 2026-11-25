@@ -22,6 +22,9 @@ them with the policy field it reads from.
 | `retrain_interval` | `retrain_frequency` | Lowered to a supported cadence |
 | `coverage` | `conf_q_alpha` | `1 - coverage` |
 | `pipeline` | `pipeline_type` | Direct |
+| `lr` | `<pipeline>.model_params.lr` | Direct, per neural pipeline |
+| `epochs` | `<pipeline>.model_params.epochs` | Direct, per neural pipeline |
+| `patience` | `<pipeline>.model_params.patience` | Direct, per neural pipeline |
 | *monitoring* | `STANDARD_METRICS` | Every metric the targets declare |
 | *monitoring* | `poll_interval_seconds` | The finest collection frequency, capped at `resolution` |
 
@@ -34,3 +37,8 @@ the reconfiguration rule they inform is next evaluated, so it is the
 `period_evaluation` of the Reconfiguration policy targeting the same
 microservices. Where the targets fall under several, the longest period is
 used.
+
+`lr`, `epochs` and `patience` tune training, which the library configures
+separately for each pipeline. Only `gmlp` and `itransformer` use them, so they
+are given to both unless `pipeline` names one, and a policy that chooses `xgb`
+cannot set them. The library's other model settings stay under its control.
