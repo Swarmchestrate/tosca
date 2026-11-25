@@ -124,6 +124,23 @@ policy_types:
         required: false
         description: >
           Forecasting pipeline to use, overriding the platform's choice.
+      lr:
+        type: float
+        required: false
+        description: >
+          Maximum learning rate when training a gmlp or itransformer pipeline.
+      epochs:
+        type: integer
+        required: false
+        description: >
+          Maximum number of epochs when training a gmlp or itransformer
+          pipeline, subject to early stopping.
+      patience:
+        type: integer
+        required: false
+        description: >
+          Epochs without improvement in validation loss before training a gmlp
+          or itransformer pipeline stops early.
 
   RegistryLogin:
     derived_from: ApplicationPolicy

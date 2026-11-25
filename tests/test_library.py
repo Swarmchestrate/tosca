@@ -380,6 +380,23 @@ class TestValidateForecast:
         )
         assert validate(tosca) is True
 
+    def test_training_settings_with_neural_pipeline_pass(self, validate):
+        tosca = self._tosca(["node_load"])
+        properties = tosca["service_template"]["policies"][0]["load_forecast"][
+            "properties"
+        ]
+        properties.update({"pipeline": "gmlp", "lr": 0.0005, "epochs": 300})
+        assert validate(tosca) is True
+
+    def test_training_settings_with_xgb_raise(self, validate):
+        tosca = self._tosca(["node_load"])
+        properties = tosca["service_template"]["policies"][0]["load_forecast"][
+            "properties"
+        ]
+        properties.update({"pipeline": "xgb", "epochs": 300})
+        with pytest.raises(ValueError, match="'xgb' pipeline does not use"):
+            validate(tosca)
+
     def test_missing_evaluation_period_raises(self, validate):
         with pytest.raises(ValueError, match="no Reconfiguration policy targeting"):
             validate(self._tosca(["node_load"], period_evaluation=None))
@@ -827,6 +844,30 @@ class TestGetForecast:
             },
         )
         assert result["horizon"] == 30
+
+    def test_training_settings_given_to_both_neural_pipelines(self, get_forecast):
+        result = self._result(get_forecast, lr=0.0005, epochs=300, patience=50)
+        assert {k: v for k, v in result.items() if ".model_params." in k} == {
+            "gmlp.model_params.lr": 0.0005,
+            "gmlp.model_params.epochs": 300,
+            "gmlp.model_params.patience": 50,
+            "itransformer.model_params.lr": 0.0005,
+            "itransformer.model_params.epochs": 300,
+            "itransformer.model_params.patience": 50,
+        }
+
+    def test_training_settings_given_to_the_chosen_pipeline(self, get_forecast):
+        result = self._result(get_forecast, pipeline="itransformer", epochs=300)
+        assert {k: v for k, v in result.items() if ".model_params." in k} == {
+            "itransformer.model_params.epochs": 300,
+        }
+
+    def test_no_training_settings_unless_set(self, get_forecast):
+        assert not any(".model_params." in k for k in self._result(get_forecast))
+
+    def test_training_settings_with_xgb_raise(self, get_forecast):
+        with pytest.raises(ValueError, match="'xgb' pipeline does not use"):
+            self._result(get_forecast, pipeline="xgb", patience=50)
 
     def test_no_evaluation_period_raises(self, get_forecast):
         with pytest.raises(ValueError, match="no Reconfiguration policy targeting"):

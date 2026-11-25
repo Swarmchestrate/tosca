@@ -18,6 +18,9 @@ COLOCATION_SUFFIX = "Scheduling.Colocation"
 RECONFIGURATION_SUFFIX = "Reconfiguration"
 FORECAST_SUFFIX = "Forecast"
 METRIC_GROUPS = ("raw", "composite")
+# Forecast settings that only the neural pipelines train with.
+TRAINING_SETTINGS = ("lr", "epochs", "patience")
+NEURAL_PIPELINES = ("gmlp", "itransformer")
 
 
 class TemplateKind(Enum):
@@ -146,7 +149,8 @@ def validate_forecast(tosca_dict) -> bool:
     Forecast policy names appears in the monitoring declarations of at least
     one microservice the policy targets. Predictions reach as far ahead as the
     next evaluation of the reconfiguration rule they inform, so a Reconfiguration
-    policy targeting the same microservices sets period_evaluation.
+    policy targeting the same microservices sets period_evaluation. Training
+    settings are only given to a pipeline that uses them.
     """
     template = tosca_dict.get("service_template", {})
     node_templates = template.get("node_templates", {})
@@ -178,12 +182,21 @@ def validate_forecast(tosca_dict) -> bool:
                         if metric.get("name")
                     )
 
-            wanted = (data.get("properties", {}) or {}).get("metrics", []) or []
+            properties = data.get("properties", {}) or {}
+            wanted = properties.get("metrics", []) or []
             missing = sorted(set(wanted) - declared)
             if missing:
                 raise ValueError(
                     f"Forecast policy '{name}' names metrics that its targets "
                     f"{sorted(targets)} do not declare: {missing}"
+                )
+
+            pipeline = properties.get("pipeline")
+            set_here = [key for key in TRAINING_SETTINGS if key in properties]
+            if set_here and pipeline is not None and pipeline not in NEURAL_PIPELINES:
+                raise ValueError(
+                    f"Forecast policy '{name}' sets {set_here}, which the "
+                    f"'{pipeline}' pipeline does not use"
                 )
 
             if not any(set(targets) & reconfigured for reconfigured in evaluated):

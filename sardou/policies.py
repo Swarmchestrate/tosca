@@ -6,6 +6,11 @@ _PREFIX = "eu.swarmchestrate"
 # Retraining cadences the AI library's scheduler installs as a cron job.
 _RETRAIN_MINUTES = (1, 2, 3, 5, 10, 15, 20, 30)
 
+# Training settings a SAT can tune. Only the neural pipelines train in epochs,
+# and the library keeps a copy of each setting per pipeline.
+_TRAINING_SETTINGS = ("lr", "epochs", "patience")
+_NEURAL_PIPELINES = ("gmlp", "itransformer")
+
 
 def _get_policies(sat, suffix, incl_type=False):
     if not hasattr(sat, "policies"):
@@ -141,6 +146,24 @@ def _forecast_period(sat, name, targets):
     return max(periods)
 
 
+def _training_pipelines(name, policy):
+    """Return the pipelines a Forecast policy's training settings apply to.
+
+    Unless the policy chooses a pipeline, the platform does, so the settings
+    are given to every pipeline that uses them.
+    """
+    pipeline = policy.get("pipeline")
+    if pipeline is None:
+        return _NEURAL_PIPELINES
+    if pipeline in _NEURAL_PIPELINES:
+        return (pipeline,)
+    set_here = [key for key in _TRAINING_SETTINGS if key in policy]
+    raise ValueError(
+        f"Forecast policy '{name}' sets {set_here}, which the '{pipeline}' "
+        f"pipeline does not use"
+    )
+
+
 def get_forecast(sat):
     """Return the forecasting requirements as AI library settings.
 
@@ -152,6 +175,7 @@ def get_forecast(sat):
 
     Step and row counts are floored and never fall below one. The retraining
     cadence is lowered to the longest interval the library's scheduler accepts.
+    Training settings are keyed per pipeline, as the library nests them.
     """
     result = {}
 
@@ -192,6 +216,11 @@ def get_forecast(sat):
             config["conf_q_alpha"] = round(1 - policy["coverage"], 10)
         if "pipeline" in policy:
             config["pipeline_type"] = policy["pipeline"]
+        if any(key in policy for key in _TRAINING_SETTINGS):
+            for pipeline in _training_pipelines(name, policy):
+                for key in _TRAINING_SETTINGS:
+                    if key in policy:
+                        config[f"{pipeline}.model_params.{key}"] = policy[key]
 
         result[name] = config
 
