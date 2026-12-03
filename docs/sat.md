@@ -182,6 +182,42 @@ A full list of policies is available in the [SAT Policy Specification](policy.md
 4. An tolerance allows for slippage either side of the defined target.
 5. Define a `target` when targeting a specific value (allowing for `tolerance`), or one or more `targets` when more nuance is needed.
 
+## Defining Colocation Policies
+
+Colocation policies tell Swarmchestrate that two or more microservices should
+be placed together on the same host. The microservices in the group are listed
+under `targets`.
+
+When placing a colocated group, Swarmchestrate only considers the node filter
+of the first microservice in the `targets` list. Node filters on the other
+microservices in the group are not considered. The node filter on the first
+microservice should therefore describe a host that is suitable for every
+microservice in the group. If the first microservice does not have a node
+filter, the group will have no resource requirements.
+
+In the below example, `stressng` and `logger` are placed on the same host, and
+that host is chosen using the node filter of `stressng`.
+
+```yaml
+  # (1)!
+
+  policies:
+  - stressng_colocation: # (2)!
+      type: swch:Scheduling.Colocation
+      targets: # (3)!
+      - stressng
+      - logger
+```
+
+1. Continuation of the `policies` key above (not a new key).
+2. Each policy should be given a name.
+3. The order of `targets` matters. The node filter of the first microservice is used for the whole group.
+
+The [BookInfo example](https://github.com/Swarmchestrate/tosca/blob/main/templates/BookInfo.yaml)
+has a node filter on every microservice, but only the node filters of
+`details_v1` and `reviews_v1` are considered, as they are first in their
+colocation groups.
+
 ## Defining Reconfiguration Policies
 
 Where a QoS policy states a target, a Reconfiguration policy states how to
