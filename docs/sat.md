@@ -110,6 +110,11 @@ properties are defined in the [SAT Microservice Specification](microservice.md).
 3. This type tells the orchestrator that this is a microservice to be deployed.
 4. Common container configuration options in either Docker and Kubernetes nomenclature are supported.
 
+By default, each microservice is deployed to Kubernetes as a Deployment. To run
+one instance of the microservice on every node it is placed on, set `kind` to
+`DaemonSet` under `properties`. DaemonSets are not scaled by Swarmchestrate,
+and cannot be the target of a Reconfiguration policy.
+
 ## Defining Resource Requirements
 
 Attached to each Microservice are its resource requirements. This
@@ -319,7 +324,9 @@ description of each is in the [SAT Policy Specification](policy.md).
 8. The microservices this policy reconfigures.
 
 Colocated microservices are reconfigured together, so Sardou rejects a SAT
-that splits a colocation group across two Reconfiguration policies.
+that splits a colocation group across two Reconfiguration policies. Sardou also
+rejects a Reconfiguration policy that targets a microservice deployed as a
+DaemonSet.
 
 ## Defining Forecasts
 
