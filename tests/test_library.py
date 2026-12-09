@@ -806,12 +806,18 @@ class TestGetForecast:
     def test_named_metrics_converted_to_settings(self, get_forecast):
         assert self._result(get_forecast) == {
             "targets": ["audio_class"],
+            "enabled": True,
             "prediction_target": ["node_load", "node_temp"],
             "STANDARD_METRICS": ["cpu_idle_instance", "node_load", "node_temp"],
             "data_frequency": "30s",
             "poll_interval_seconds": 30.0,
             "horizon": 96,
         }
+
+    def test_disabled_policy_is_passed_through(self, get_forecast):
+        result = self._result(get_forecast, enabled=False)
+        assert result["enabled"] is False
+        assert result["horizon"] == 96
 
     def test_raw_metric_can_be_predicted(self, get_forecast):
         result = self._result(get_forecast, metrics=["cpu_idle_instance"])

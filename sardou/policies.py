@@ -176,6 +176,7 @@ def get_forecast(sat):
     Step and row counts are floored and never fall below one. The retraining
     cadence is lowered to the longest interval the library's scheduler accepts.
     Training settings are keyed per pipeline, as the library nests them.
+    Whether a policy is enabled is passed through for the caller to act on.
     """
     result = {}
 
@@ -195,6 +196,7 @@ def get_forecast(sat):
         resolution = policy["resolution"]
         config = {
             "targets": targets,
+            "enabled": bool(policy.get("enabled", True)),
             "prediction_target": list(predicted),
             "STANDARD_METRICS": sorted(available),
             "data_frequency": _duration(resolution),

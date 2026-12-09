@@ -88,6 +88,13 @@ policy_types:
       Predictions reach as far ahead as the period_evaluation of the
       Reconfiguration policy targeting the same microservices.
     properties:
+      enabled:
+        type: boolean
+        required: false
+        default: true
+        description: >
+          Whether forecasting is switched on. A disabled policy stays in the SAT
+          and is still validated.
       metrics:
         type: list
         required: true
