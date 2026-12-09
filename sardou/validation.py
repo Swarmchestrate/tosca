@@ -229,8 +229,10 @@ def validate_node_names(tosca_dict) -> bool:
 
 def validate_reconfiguration(tosca_dict) -> bool:
     """Validate that colocated microservices are not split across
-    different Reconfiguration policies."""
-    policies = tosca_dict.get("service_template", {}).get("policies", [])
+    different Reconfiguration policies, and that no Reconfiguration
+    policy targets a DaemonSet."""
+    template = tosca_dict.get("service_template", {})
+    policies = template.get("policies", [])
 
     colocation_groups = []
     reconfig_targets = {}
@@ -252,6 +254,21 @@ def validate_reconfiguration(tosca_dict) -> bool:
             raise ValueError(
                 f"Colocated microservices {sorted(group)} are targeted by "
                 f"different Reconfiguration policies: {matching_policies}"
+            )
+
+    # A DaemonSet runs one pod on each of its nodes, so it cannot be scaled
+    # or moved.
+    daemonsets = {
+        name
+        for name, node in (template.get("node_templates") or {}).items()
+        if ((node or {}).get("properties") or {}).get("kind") == "DaemonSet"
+    }
+    for name, targets in reconfig_targets.items():
+        targeted = sorted(targets & daemonsets)
+        if targeted:
+            raise ValueError(
+                f"Reconfiguration policy '{name}' targets DaemonSet "
+                f"microservices, which cannot be reconfigured: {targeted}"
             )
 
     return True

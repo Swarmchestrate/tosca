@@ -175,8 +175,15 @@ class TestPostValidate:
 
         return validate_reconfiguration
 
-    def _tosca(self, policies):
-        return {"service_template": {"policies": policies}}
+    def _tosca(self, policies, node_templates=None):
+        template = {"policies": policies}
+        if node_templates is not None:
+            template["node_templates"] = node_templates
+        return {"service_template": template}
+
+    @staticmethod
+    def _kinds(**kinds):
+        return {name: {"properties": {"kind": kind}} for name, kind in kinds.items()}
 
     def test_no_policies_passes(self, validate):
         assert validate({"service_template": {}}) is True
@@ -251,6 +258,21 @@ class TestPostValidate:
                 {"rec1": {"type": "swch:Reconfiguration", "targets": ["a"]}},
                 {"rec2": {"type": "swch:Reconfiguration", "targets": ["b"]}},
             ]
+        )
+        assert validate(tosca) is True
+
+    def test_daemonset_targeted_by_reconfiguration_raises(self, validate):
+        tosca = self._tosca(
+            [{"rec": {"type": "swch:Reconfiguration", "targets": ["a", "b"]}}],
+            self._kinds(a="Deployment", b="DaemonSet"),
+        )
+        with pytest.raises(ValueError, match=r"cannot be reconfigured: \['b'\]"):
+            validate(tosca)
+
+    def test_daemonset_not_targeted_passes(self, validate):
+        tosca = self._tosca(
+            [{"rec": {"type": "swch:Reconfiguration", "targets": ["a"]}}],
+            self._kinds(a="Deployment", b="DaemonSet"),
         )
         assert validate(tosca) is True
 
