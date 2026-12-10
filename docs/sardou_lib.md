@@ -140,7 +140,7 @@ collected, come from the monitoring declarations of the policy's `targets`. The 
 
 ```python
 >>> sat.get_forecast()
-{'load_forecast': {'targets': ['stressng'], 'prediction_target': ['node_load'], 'STANDARD_METRICS': ['node_load'], 'data_frequency': '30s', 'poll_interval_seconds': 30.0, 'horizon': 10, 'window': 288, 'retrain_frequency': '30m', 'conf_q_alpha': 0.05}}
+{'load_forecast': {'targets': ['stressng'], 'enabled': True, 'prediction_target': ['node_load'], 'STANDARD_METRICS': ['node_load'], 'data_frequency': '30s', 'poll_interval_seconds': 30.0, 'horizon': 10, 'window': 288, 'retrain_frequency': '30m', 'conf_q_alpha': 0.05}}
 ```
 
 ### Resource Requirements

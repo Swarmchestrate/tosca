@@ -350,6 +350,9 @@ it.
 All the metrics in one policy are predicted by a single model, so metrics that
 need different periods belong in separate policies.
 
+A Forecast policy can be switched off without removing it from the SAT, by
+setting `enabled` to `false`.
+
 ```yaml
   # (1)!
 

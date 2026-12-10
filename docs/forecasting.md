@@ -38,6 +38,9 @@ the reconfiguration rule they inform is next evaluated, so it is the
 microservices. Where the targets fall under several, the longest period is
 used.
 
+`enabled` is not a library setting. `get_forecast()` returns it with the other
+settings, and it is up to the caller to skip a disabled policy.
+
 `lr`, `epochs` and `patience` tune training, which the library configures
 separately for each pipeline. Only `gmlp` and `itransformer` use them, so they
 are given to both unless `pipeline` names one, and a policy that chooses `xgb`
